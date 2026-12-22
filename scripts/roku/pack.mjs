@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {
+  chmodSync,
   copyFileSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -110,6 +112,15 @@ execFileSync(
   ],
   {cwd: stage, stdio: 'inherit'},
 );
+// npm preserves file permissions. Normalize only this private staging copy so
+// generated files have the same modes on locked-down machines and hosted CI.
+for (const file of readdirSync(stage, {recursive: true})) {
+  const path = join(stage, file);
+  const stat = lstatSync(path);
+  if (stat.isDirectory()) continue;
+  assert.ok(stat.isFile(), file);
+  chmodSync(path, 0o644);
+}
 const [pack] = JSON.parse(
   execFileSync(
     'npm',

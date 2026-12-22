@@ -34,8 +34,8 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix scripts/roku
           node --test roku/*.test.mjs
-          node scripts/roku/pack.mjs "$RUNNER_TEMP/first"
-          node scripts/roku/pack.mjs "$RUNNER_TEMP/second"
+          (umask 077 && node scripts/roku/pack.mjs "$RUNNER_TEMP/first")
+          (umask 022 && node scripts/roku/pack.mjs "$RUNNER_TEMP/second")
           cmp "$RUNNER_TEMP/first/"*.tgz "$RUNNER_TEMP/second/"*.tgz
           cmp "$RUNNER_TEMP/first/receipt.json" "$RUNNER_TEMP/second/receipt.json"
           if [[ "$GITHUB_REF" == refs/heads/review/video-release || "$GITHUB_REF_TYPE" == tag ]]; then
