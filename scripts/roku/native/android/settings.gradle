@@ -1,0 +1,4 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+rootProject.name = 'VideoCheck'
+include ':react-native-video'
+project(':react-native-video').projectDir = file('../node_modules/react-native-video/android')

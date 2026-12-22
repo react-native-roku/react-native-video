@@ -3,6 +3,7 @@ name: Roku package checks
 on:
   push:
     branches: [roku, 'review/**']
+    tags: ['v*-roku.*']
   pull_request:
     branches: [roku]
   workflow_dispatch:
@@ -13,42 +14,99 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          path: video
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: react-native-roku/react-native-roku
-          ref: bf495b5ee8d1de7d914667120729ad63efe8990c
-          path: renderer
-          persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 11.23.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.18.1
           package-manager-cache: false
-      - name: Build the pinned preview renderer
-        working-directory: renderer
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm pack --out "$RUNNER_TEMP/renderer.tgz"
-          node scripts/release.mjs --verify-archive="$RUNNER_TEMP/renderer.tgz" --mode=development
+      - name: Verify the published renderer
+        run: node scripts/roku/renderer.mjs "$RUNNER_TEMP/renderer.tgz"
       - name: Check Video and reproduce the archive
-        working-directory: video
         run: |
           npm ci --ignore-scripts --prefix scripts/roku
           node --test roku/*.test.mjs
           node scripts/roku/pack.mjs "$RUNNER_TEMP/first"
           node scripts/roku/pack.mjs "$RUNNER_TEMP/second"
           cmp "$RUNNER_TEMP/first/"*.tgz "$RUNNER_TEMP/second/"*.tgz
+          cmp "$RUNNER_TEMP/first/receipt.json" "$RUNNER_TEMP/second/receipt.json"
+          if [[ "$GITHUB_REF" == refs/heads/review/video-release || "$GITHUB_REF_TYPE" == tag ]]; then
+            node scripts/roku/check-release.mjs "$RUNNER_TEMP/first" "$GITHUB_SHA"
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            node scripts/roku/verify.mjs "$RUNNER_TEMP/first" "$GITHUB_SHA" "$GITHUB_REF_NAME"
+          fi
       - name: Build fresh React Native and TV apps
-        working-directory: video
         run: |
           for variant in rn tv; do
             node scripts/roku/consumer.mjs "$RUNNER_TEMP/first" "$RUNNER_TEMP/renderer.tgz" "$RUNNER_TEMP/app-$variant" "$variant"
           done
+      - name: Exercise the npm alias with a local Video registry
+        run: node scripts/roku/alias.mjs "$RUNNER_TEMP/first" "$RUNNER_TEMP/renderer.tgz"
+      - name: Retain the tested Video tarball and receipt
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: video-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/first/
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    needs: preview
+    if: >-
+      github.repository == 'react-native-roku/react-native-video' &&
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.ref_protected && github.ref_name == 'v6.20.0-roku.1' &&
+      github.event.created && !github.event.deleted
+    environment: npm-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the release tag and commit with the approved key
+        env:
+          SIGNER: ${{ vars.RELEASE_SIGNING_PUBLIC_KEY }}
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          [[ "$SIGNER" == "-----BEGIN PGP PUBLIC KEY BLOCK-----"* ]]
+          printf '%s\n' "$SIGNER" | gpg --batch --import
+          primary="$(gpg --batch --with-colons --fingerprint --list-keys | awk -F: '$1=="pub"{p=1} $1=="fpr" && p{print $10;p=0}')"
+          [[ "$primary" == AC2237937AD72A8D471A7F75BB4A451E163FBA1D ]]
+          [[ "$(git rev-parse "$GITHUB_REF^{commit}")" == "$GITHUB_SHA" ]]
+          [[ "$(git for-each-ref --format='%(tag)' "$GITHUB_REF")" == "$GITHUB_REF_NAME" ]]
+          git verify-tag "$GITHUB_REF"
+          git verify-commit "$GITHUB_SHA"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.18.1
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.preview.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Match the exact reviewed package, licenses and release receipt
+        run: node scripts/roku/verify.mjs "$RUNNER_TEMP/candidate" "$GITHUB_SHA" "$GITHUB_REF_NAME"
+      - name: Stage the reviewed archive on next for npm owner approval
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_STAGE_TOKEN }}
+        run: |
+          npm stage publish "$RUNNER_TEMP/candidate/react-native-roku-react-native-video-roku-6.20.0-roku.1.tgz" \
+            --registry=https://registry.npmjs.org --access public --tag next --provenance --ignore-scripts

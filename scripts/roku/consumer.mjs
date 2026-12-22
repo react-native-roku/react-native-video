@@ -5,12 +5,14 @@ import {createHash} from 'node:crypto';
 import {copyFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
+import {verifyRenderer} from './renderer.mjs';
 
 const [folder, renderer, directory, variant] = process.argv.slice(2);
 assert.ok(
   folder && renderer && directory && ['rn', 'tv'].includes(variant),
   'Usage: node scripts/roku/consumer.mjs PACK_DIR RENDERER.tgz NEW_APP_DIR rn|tv',
 );
+verifyRenderer(renderer);
 const app = resolve(directory);
 mkdirSync(app, {mode: 0o700});
 const read = (file) => JSON.parse(readFileSync(file));

@@ -1,0 +1,12 @@
+{
+  "renderer": {
+    "version": "0.88.4-rc.0",
+    "sha256": "f88b96a8994c9e7819eb765ce5f3e41585fcd69aaddc071e4bb62e1425a3d505",
+    "commit": "f9799486d48ed14abf5630627dd507fb0535749c"
+  },
+  "video": {
+    "name": "@react-native-roku/react-native-video-roku",
+    "version": "6.20.0-roku.1",
+    "sha256": "b558cf35745514800ba5762fb81929fd16fab163a7c0af341e379ae943e7fc38"
+  }
+}

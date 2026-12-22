@@ -1,0 +1,30 @@
+buildscript {
+  ext {
+    kotlinVersion = '2.2.0'
+    compileSdkVersion = 37
+    targetSdkVersion = 36
+    minSdkVersion = 24
+    buildToolsVersion = '37.0.0'
+  }
+  repositories { google(); mavenCentral() }
+  dependencies {
+    classpath 'com.android.tools.build:gradle:9.2.1'
+    classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0'
+  }
+}
+allprojects {
+  repositories { google(); mavenCentral() }
+  configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+      substitute module('com.facebook.react:react-native') using module('com.facebook.react:react-android:0.88.1')
+    }
+  }
+}
+subprojects {
+  plugins.withId('com.android.library') {
+    android.compileOptions {
+      sourceCompatibility JavaVersion.VERSION_17
+      targetCompatibility JavaVersion.VERSION_17
+    }
+  }
+}
