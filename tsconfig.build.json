@@ -1,5 +1,5 @@
 
 {
   "extends": "./tsconfig",
-  "exclude": ["examples", "lib"]
+  "exclude": ["examples", "lib", "roku"]
 }
