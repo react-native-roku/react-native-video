@@ -1,5 +1,6 @@
 {
   "name": "react-native-video",
+  "private": true,
   "version": "6.20.0-roku.1",
   "description": "A <Video /> element for react-native",
   "main": "lib/index",
@@ -54,7 +55,7 @@
     "docs": "yarn --cwd docs build",
     "docs:llms": "node scripts/generate-llms.js",
     "docs:llms-full": "node scripts/generate-llms-full.js",
-    "release": "release-it",
+    "pack:roku": "node scripts/roku/pack.mjs",
     "test": "echo no test available",
     "test:web": "yarn build && node --test tests/Video.web.test.mjs",
     "check-ios": "scripts/swift-format.sh && scripts/swift-lint.sh && scripts/clang-format.sh",

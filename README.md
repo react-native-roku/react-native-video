@@ -1,3 +1,5 @@
+> **Roku fork preview** — Read the [Roku package guide](scripts/roku/README.md) and [validation steps](scripts/roku/QUALIFICATION.md) for compatibility, building and test limits. The upstream documentation below describes other platforms.
+
 [![React Native Video Component](./docs/assets/baners/rnv-banner.png)](https://thewidlarzgroup.com/?utm_source=rnv&utm_medium=readme&utm_id=banner)
 
 The most battle-tested open-source video player component for React Native with support for DRM, offline playback, HLS/DASH streaming, and more.

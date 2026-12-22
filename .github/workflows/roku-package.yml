@@ -1,0 +1,54 @@
+name: Roku package checks
+
+on:
+  push:
+    branches: [roku, 'review/**']
+  pull_request:
+    branches: [roku]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: video
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: react-native-roku/react-native-roku
+          ref: bf495b5ee8d1de7d914667120729ad63efe8990c
+          path: renderer
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.23.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.18.1
+          package-manager-cache: false
+      - name: Build the pinned preview renderer
+        working-directory: renderer
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm pack --out "$RUNNER_TEMP/renderer.tgz"
+          node scripts/release.mjs --verify-archive="$RUNNER_TEMP/renderer.tgz" --mode=development
+      - name: Check Video and reproduce the archive
+        working-directory: video
+        run: |
+          npm ci --ignore-scripts --prefix scripts/roku
+          node --test roku/*.test.mjs
+          node scripts/roku/pack.mjs "$RUNNER_TEMP/first"
+          node scripts/roku/pack.mjs "$RUNNER_TEMP/second"
+          cmp "$RUNNER_TEMP/first/"*.tgz "$RUNNER_TEMP/second/"*.tgz
+      - name: Build fresh React Native and TV apps
+        working-directory: video
+        run: |
+          for variant in rn tv; do
+            node scripts/roku/consumer.mjs "$RUNNER_TEMP/first" "$RUNNER_TEMP/renderer.tgz" "$RUNNER_TEMP/app-$variant" "$variant"
+          done
